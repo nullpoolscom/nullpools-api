@@ -1,0 +1,59 @@
+/** Ordered, append-only migrations. Never edit a migration that has shipped. */
+export const MIGRATIONS: { version: number; sql: string }[] = [
+  {
+    version: 1,
+    sql: `
+      CREATE TABLE challenges (
+        id          text PRIMARY KEY,
+        evm_address text NOT NULL,
+        expires_at  bigint NOT NULL,
+        used_at     bigint
+      );
+      CREATE INDEX challenges_expires_idx ON challenges (expires_at);
+
+      CREATE TABLE identities (
+        evm_address                  text PRIMARY KEY,
+        starknet_address             text NOT NULL UNIQUE,
+        public_key                   text NOT NULL,
+        encrypted_key                text NOT NULL,
+        deployment_status            text NOT NULL,
+        deployment_transaction_hash  text,
+        viewing_key_status           text NOT NULL,
+        created_at                   bigint NOT NULL,
+        updated_at                   bigint NOT NULL
+      );
+
+      CREATE TABLE sessions (
+        token_hash  text PRIMARY KEY,
+        evm_address text NOT NULL,
+        expires_at  bigint NOT NULL
+      );
+      CREATE INDEX sessions_expires_idx ON sessions (expires_at);
+
+      CREATE TABLE credit_jobs (
+        operation_id                  text PRIMARY KEY,
+        evm_address                   text NOT NULL,
+        wallet_transaction_hash       text NOT NULL UNIQUE,
+        confirmation_transaction_hash text,
+        status                        text NOT NULL,
+        attempts                      integer NOT NULL DEFAULT 0,
+        last_error                    text,
+        next_run_at                   bigint NOT NULL,
+        lease_until                   bigint NOT NULL DEFAULT 0,
+        created_at                    bigint NOT NULL,
+        updated_at                    bigint NOT NULL
+      );
+      CREATE INDEX credit_jobs_due_idx ON credit_jobs (status, next_run_at);
+
+      CREATE TABLE asset_registrations (
+        asset_id         text PRIMARY KEY,
+        pool_id          text NOT NULL,
+        status           text NOT NULL,
+        transaction_hash text,
+        message          text NOT NULL,
+        attempts         integer NOT NULL DEFAULT 0,
+        updated_at       bigint NOT NULL
+      );
+    `,
+  },
+];
