@@ -14,6 +14,16 @@ export const ROBINHOOD_RPC_METHODS = [
   "eth_getLogs",
   "eth_getTransactionReceipt",
   "eth_getBlockByNumber",
+  // Fees and gas, which the app needs to prepare a transaction.
+  "eth_gasPrice",
+  "eth_maxPriorityFeePerGas",
+  "eth_feeHistory",
+  "eth_estimateGas",
+  "eth_getTransactionCount",
+  "eth_getTransactionByHash",
+  // Broadcasts a transaction that was already signed in the browser (the one-time wallet of a private route).
+  // The proxy never holds a key, and anyone can broadcast a signed transaction on a public RPC anyway.
+  "eth_sendRawTransaction",
 ] as const;
 
 export const STARKNET_RPC_METHODS = [
@@ -39,7 +49,8 @@ const robinhoodRequest = z
     jsonrpc: z.literal("2.0"),
     id: requestId,
     method: z.enum(ROBINHOOD_RPC_METHODS),
-    params: z.array(z.unknown()).max(2),
+    // Browser clients leave `params` out for methods without arguments (eth_gasPrice, eth_blockNumber). eth_feeHistory takes three.
+    params: z.array(z.unknown()).max(3).default([]),
   })
   .strict();
 
@@ -48,7 +59,7 @@ const starknetRequest = z
     jsonrpc: z.literal("2.0"),
     id: requestId,
     method: z.enum(STARKNET_RPC_METHODS),
-    params: z.array(z.unknown()).max(4),
+    params: z.array(z.unknown()).max(4).default([]),
   })
   .strict();
 

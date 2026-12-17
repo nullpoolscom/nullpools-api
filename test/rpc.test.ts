@@ -34,9 +34,10 @@ test("proxies reject write methods, extra fields and too many params", async () 
   const h = harness();
   h.respond(async () => json({ jsonrpc: "2.0", id: 1, result: "0x1237" }));
   const bad = [
-    { jsonrpc: "2.0", id: 1, method: "eth_sendRawTransaction", params: ["0x00"] },
+    { jsonrpc: "2.0", id: 1, method: "eth_sendTransaction", params: [{}] },
+    { jsonrpc: "2.0", id: 1, method: "debug_traceCall", params: [] },
     { jsonrpc: "2.0", id: 1, method: "eth_call", params: [], extra: true },
-    { jsonrpc: "2.0", id: 1, method: "eth_call", params: [1, 2, 3] },
+    { jsonrpc: "2.0", id: 1, method: "eth_call", params: [1, 2, 3, 4] },
   ];
   for (const body of bad) assert.equal((await post(h, "/api/robinhood-rpc", body)).status, 400);
   const sn = await post(h, "/api/starknet-rpc", { jsonrpc: "2.0", id: 1, method: "starknet_addInvokeTransaction", params: [] });
@@ -71,32 +72,26 @@ test("untrusted origins are refused and rate limits apply", async () => {
   assert.ok(ORIGIN);
 });
 
-test("layerzero scan messages are mapped and unindexed hashes return an empty list", async () => {
+test("robinhood proxy forwards the fee, gas and broadcast methods the app needs", async () => {
   const h = harness();
-  const hash = `0x${"ab".repeat(32)}`;
-  h.respond(async () =>
-    json({
-      data: [
-        {
-          guid: `0x${"cd".repeat(32)}`,
-          status: { name: "DELIVERED", message: "ok" },
-          pathway: { srcEid: 30101, dstEid: 30500 },
-          source: { status: "SUCCEEDED", tx: { txHash: hash } },
-          verification: { dvn: { status: "SUCCEEDED" }, sealer: { status: "SUCCEEDED" } },
-          destination: { status: "SUCCEEDED", tx: { txHash: "0x1" } },
-        },
-      ],
-    }),
-  );
-  const res = await h.app.request(`/api/layerzero/messages/tx/${hash}`);
+  h.respond(async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    return json({ jsonrpc: "2.0", id: body.id, result: body.method === "eth_chainId" ? "0x1237" : "0x1" });
+  });
+  for (const method of ["eth_gasPrice", "eth_maxPriorityFeePerGas", "eth_estimateGas", "eth_getTransactionCount", "eth_sendRawTransaction"]) {
+    const res = await post(h, "/api/robinhood-rpc", { jsonrpc: "2.0", id: 1, method, params: [] });
+    assert.equal(res.status, 200, method);
+  }
+});
+
+test("robinhood proxy accepts a request with no params field, as browser clients send it", async () => {
+  const h = harness();
+  h.respond(async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    return json({ jsonrpc: "2.0", id: body.id, result: body.method === "eth_chainId" ? "0x1237" : "0x1322700" });
+  });
+  const res = await post(h, "/api/robinhood-rpc", { jsonrpc: "2.0", id: 1, method: "eth_gasPrice" });
   assert.equal(res.status, 200);
-  const payload = (await res.json()) as { messages: Array<Record<string, unknown>> };
-  assert.equal(payload.messages[0]?.statusName, "DELIVERED");
-  assert.equal(payload.messages[0]?.destinationEndpointId, 30500);
-
-  h.respond(async () => new Response("", { status: 404 }));
-  const empty = await h.app.request(`/api/layerzero/messages/tx/0x${"11".repeat(32)}`);
-  assert.deepEqual(((await empty.json()) as { messages: unknown[] }).messages, []);
-
-  assert.equal((await h.app.request("/api/layerzero/messages/tx/0x12")).status, 400);
+  const feeHistory = await post(h, "/api/robinhood-rpc", { jsonrpc: "2.0", id: 2, method: "eth_feeHistory", params: ["0x4", "latest", [25, 75]] });
+  assert.equal(feeHistory.status, 200);
 });

@@ -56,4 +56,37 @@ export const MIGRATIONS: { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    version: 2,
+    sql: `
+      CREATE TABLE markets (
+        chain_id      integer NOT NULL,
+        pool_id       text NOT NULL,
+        vault         text NOT NULL,
+        token0        text NOT NULL,
+        token1        text NOT NULL,
+        symbol0       text NOT NULL,
+        name0         text NOT NULL,
+        decimals0     integer NOT NULL,
+        symbol1       text NOT NULL,
+        name1         text NOT NULL,
+        decimals1     integer NOT NULL,
+        creator       text NOT NULL,
+        created_block bigint NOT NULL,
+        created_tx    text NOT NULL,
+        reserve0      text NOT NULL,
+        reserve1      text NOT NULL,
+        total_shares  text NOT NULL,
+        created_at    bigint NOT NULL,
+        updated_at    bigint NOT NULL,
+        PRIMARY KEY (chain_id, pool_id)
+      );
+      CREATE INDEX markets_chain_idx ON markets (chain_id);
+
+      CREATE TABLE index_cursors (
+        key   text PRIMARY KEY,
+        block bigint NOT NULL
+      );
+    `,
+  },
 ];

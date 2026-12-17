@@ -1,7 +1,7 @@
 # nullpools-api
 
-Backend for [Nullpools](https://github.com/nullpoolscom): the `/api/*` service that `nullpools-web` calls.
-Node 22, Hono, viem, starknet.js, Postgres. The contract is `openapi/openapi.yaml` in `nullpools-api-client`.
+Backend for Nullpools: the `/api/*` service that `nullpools-web` calls.
+Node 22, Hono, viem, starknet.js, Postgres. The contract is `openapi/openapi.yaml` in `api-client`.
 
 ## What it does
 
@@ -9,9 +9,12 @@ Node 22, Hono, viem, starknet.js, Postgres. The contract is `openapi/openapi.yam
 | --- | --- |
 | `GET /healthz` | Liveness (also served under `/api`). |
 | `POST /robinhood-rpc`, `/starknet-rpc` | Read-only RPC proxy with method allowlists, chain-id check (4663 / SN_MAIN), origin check and rate limits. |
-| `GET /layerzero/messages/tx/{txHash}` | LayerZero Scan delivery state. |
 | `POST /kyber/quote`, `/zero-x/quote` | Swap quotes for Robinhood Chain. |
 | `POST /solana/quote` | Solana quote. Raydium only; Meteora and Orca answer 503 for now. |
+| `POST /orders`, `GET /orders`, `GET /orders/{id}`, `POST /orders/{id}/tx` | The relayer feed: accepts signed orders, lists open ones, records the transaction that executed one. Accepted orders are also mirrored to the Starknet ledger when a service wallet is configured. |
+| `GET /markets`, `POST /markets/report` | Pools indexed from the vault across chains. Pool sizes are not returned. |
+| `POST /relayers/heartbeat`, `GET /relayers` | Signed heartbeats from relayer bots, and the list of ones online. |
+| `/swap-route/*` | Private route for deposits and withdrawals through a third-party exchange, using one-time wallets. |
 | `GET/POST /pools/{poolId}/asset-registrations` | Verified cross-chain asset registration (creator signature checked). |
 | `/privacy-accounts/*` | EIP-712 login, encrypted Starknet account per wallet, settlement reads, STRK20 credit queue. |
 
@@ -30,7 +33,7 @@ pnpm start
 pnpm test              # set TEST_DATABASE_URL to also run the Postgres test
 ```
 
-See [DEPLOY.md](DEPLOY.md) for Railway.
+See [DEPLOY.md](DEPLOY.md) for deployment.
 
 ## Security notes
 

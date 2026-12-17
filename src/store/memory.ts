@@ -1,5 +1,6 @@
 import type {
   AssetRegistrationRow,
+  MarketRow,
   Challenge,
   CreditJob,
   Identity,
@@ -22,6 +23,8 @@ export class MemoryStore implements Store {
   private sessions = new Map<string, Session>();
   private jobs = new Map<string, CreditJob>();
   private registrations = new Map<string, AssetRegistrationRow>();
+  private markets = new Map<string, MarketRow>();
+  private cursors = new Map<string, number>();
 
   async init() {}
   async close() {}
@@ -136,5 +139,21 @@ export class MemoryStore implements Store {
 
   async upsertAssetRegistration(row: AssetRegistrationRow) {
     this.registrations.set(row.assetId.toLowerCase(), { ...row, assetId: row.assetId.toLowerCase() });
+  }
+
+  async upsertMarket(row: MarketRow) {
+    this.markets.set(`${row.chainId}:${row.poolId.toLowerCase()}`, { ...row, poolId: row.poolId.toLowerCase() });
+  }
+
+  async listMarkets(chainId?: number) {
+    return [...this.markets.values()].filter((m) => chainId === undefined || m.chainId === chainId).map((m) => ({ ...m }));
+  }
+
+  async getIndexCursor(key: string) {
+    return this.cursors.get(key) ?? null;
+  }
+
+  async setIndexCursor(key: string, block: number) {
+    this.cursors.set(key, block);
   }
 }

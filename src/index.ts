@@ -6,6 +6,7 @@ import { loadConfig } from "./config";
 import type { Deps } from "./deps";
 import { RateLimiter } from "./http/security";
 import { CreditWorker } from "./services/creditWorker";
+import { indexedChains, MarketIndex } from "./services/marketIndex";
 import { MemoryStore } from "./store/memory";
 import { PostgresStore } from "./store/postgres";
 import type { Store } from "./store/types";
@@ -31,6 +32,19 @@ const deps: Deps = {
   now: Date.now,
 };
 
+if (config.VAULT_ADDRESS && config.MARKET_INDEX) {
+  const orderChains = config.ORDER_CHAIN_IDS.split(",").map((v) => Number(v.trim())).filter((v) => Number.isInteger(v) && v > 0);
+  deps.markets = new MarketIndex({
+    store,
+    vault: config.VAULT_ADDRESS as `0x${string}`,
+    chains: indexedChains(orderChains, process.env, config.ROBINHOOD_RPC_URL),
+    now: Date.now,
+    fromBlock: (id) => { const raw = process.env[`VAULT_FROM_BLOCK_${id}`]; return raw && /^\d+$/.test(raw) ? Number(raw) : undefined; },
+    log: (m) => console.log(m),
+  });
+  deps.markets.start();
+}
+
 const worker = new CreditWorker(deps);
 worker.start();
 
@@ -45,6 +59,7 @@ const server = serve({ fetch: createApp(deps).fetch, port: config.PORT, hostname
 
 async function shutdown() {
   worker.stop();
+  deps.markets?.stop();
   clearInterval(sweep);
   server.close();
   await store.close().catch(() => undefined);

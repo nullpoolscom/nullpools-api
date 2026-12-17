@@ -35,9 +35,13 @@ const schema = z.object({
   QUOTE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(30),
   AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(20),
 
-  LAYERZERO_SCAN_URL: z.string().url().default("https://scan.layerzero-api.com/v1"),
+  // Third-party exchange used by the "private route" (breaks the on-chain link between wallets).
+  SIMPLESWAP_API_URL: z.string().url().default("https://api.simpleswap.io"),
+  SIMPLESWAP_API_KEY: z.string().min(1).optional(),
+
 
   KYBER_API_URL: z.string().url().default("https://aggregator-api.kyberswap.com"),
+  /** Optional override of the KyberSwap slug for Robinhood Chain. The built-in value is `robinhood`. */
   KYBER_CHAIN_SLUG: z.string().min(1).optional(),
   KYBER_CLIENT_ID: z.string().min(1).default("nullpools"),
   ZEROX_API_URL: z.string().url().default("https://api.0x.org"),
@@ -49,7 +53,16 @@ const schema = z.object({
   NULLPOOLS_MARKET_REGISTRY: address.optional(),
   NULLPOOLS_FACTORY: address.optional(),
   NULLPOOLS_CROSS_CHAIN_VAULT: address.optional(),
+  /** Shared ownerless vault address (same on every chain via CREATE2). Unset accepts any vault. */
+  VAULT_ADDRESS: address.optional(),
+  /** Keep every market of the vault in the database (needs VAULT_ADDRESS). Set to false to turn the indexer off. */
+  MARKET_INDEX: flag.default("true"),
+  ORDER_CHAIN_IDS: z.string().default("4663,1,999,99901,56,8453,137"),
 
+  /** Starknet ledger the API mirrors accepted orders onto (needs the service account below). */
+  LEDGER_ADDRESS: felt.optional(),
+  LEDGER_MIRROR_PER_HOUR: z.coerce.number().int().min(1).default(120),
+  LEDGER_MIRROR_PER_ACCOUNT_PER_HOUR: z.coerce.number().int().min(1).default(6),
   STARKNET_OAPP_ADDRESS: felt.optional(),
   STARKNET_ACCOUNT_CLASS_HASH: felt.optional(),
   STARKNET_SERVICE_ACCOUNT_ADDRESS: felt.optional(),

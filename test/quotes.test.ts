@@ -9,7 +9,7 @@ const ROUTER = "0x" + "d4".repeat(20);
 const request = { sellToken: TOKEN_A, buyToken: TOKEN_B, sellAmount: "1000000", taker: TAKER, slippageBps: 50 };
 
 test("kyber quote is built from routes + build and matches the web contract", async () => {
-  const h = harness({ KYBER_CHAIN_SLUG: "robinhood" });
+  const h = harness(); // the Robinhood slug is built in
   h.respond(async (url) =>
     url.includes("/routes?")
       ? json({ data: { routeSummary: { tokenIn: TOKEN_A }, routerAddress: ROUTER } })
@@ -28,9 +28,9 @@ test("kyber quote is built from routes + build and matches the web contract", as
   });
 });
 
-test("kyber is unavailable without a chain slug; invalid requests are 400", async () => {
+test("kyber is unavailable on a chain it has no slug for; invalid requests are 400", async () => {
   const h = harness();
-  assert.equal((await post(h, "/api/kyber/quote", request)).status, 503);
+  assert.equal((await post(h, "/api/kyber/quote", { ...request, chainId: 57073 })).status, 503); // Ink: 0x only
   assert.equal((await post(h, "/api/kyber/quote", { ...request, sellAmount: "0" })).status, 400);
   assert.equal((await post(h, "/api/kyber/quote", { ...request, buyToken: TOKEN_A })).status, 400);
   assert.equal((await post(h, "/api/kyber/quote", { ...request, extra: 1 })).status, 400);
