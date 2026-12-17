@@ -63,17 +63,3 @@ test("native sell token needs no allowance and carries value", async () => {
   assert.equal(body.allowanceTarget, null);
   assert.equal(body.transaction.value, "1000000");
 });
-
-test("solana quote uses Raydium and reports other venues as unavailable", async () => {
-  const h = harness();
-  const sol = "So11111111111111111111111111111111111111112";
-  const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-  h.respond(async () =>
-    json({ success: true, data: { inputMint: sol, outputMint: usdc, inputAmount: "1000", outputAmount: "150", otherAmountThreshold: "149", priceImpactPct: 0.01 } }),
-  );
-  const ok = await post(h, "/api/solana/quote", { inputMint: sol, outputMint: usdc, amount: "1000", slippageBps: 50 });
-  assert.equal(ok.status, 200);
-  assert.equal(((await ok.json()) as { minimumOutputAmount: string }).minimumOutputAmount, "149");
-  const orca = await post(h, "/api/solana/quote", { inputMint: sol, outputMint: usdc, amount: "1000", slippageBps: 50, venue: "orca" });
-  assert.equal(orca.status, 503);
-});

@@ -1,18 +1,14 @@
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { Deps } from "./deps";
 import { ApiError, badRequest } from "./errors";
 import { originGuard, rateLimit } from "./http/security";
 import { OrderBook } from "./services/orders";
 import { LedgerMirror, starknetPoster } from "./services/ledgerMirror";
-import { PoolService } from "./services/pools";
-import { PrivacyService, SESSION_COOKIE } from "./services/privacy";
 import { kyberQuote, parseQuoteRequest, zeroXQuoteFor } from "./services/quotes";
 import { RelayerRegistry } from "./services/relayers";
 import { RpcProxy } from "./services/rpcProxy";
 import { SwapRoute } from "./services/swapRoute";
-import { parseSolanaQuoteRequest, solanaQuote } from "./services/solana";
 
 async function jsonBody(c: Context): Promise<unknown> {
   try {
@@ -25,9 +21,7 @@ async function jsonBody(c: Context): Promise<unknown> {
 export function createApp(deps: Deps) {
   const { config, limiter } = deps;
   const rpc = new RpcProxy(deps);
-  const pools = new PoolService(deps);
   const swapRoute = new SwapRoute(deps);
-  const privacy = new PrivacyService(deps);
   const orderBook = new OrderBook({
     config,
     now: deps.now,
@@ -60,10 +54,6 @@ export function createApp(deps: Deps) {
     originGuard(config, "Request origin is not trusted.", false),
     rateLimit(limiter, config, "quote", config.QUOTE_RATE_LIMIT_PER_MINUTE, "Quote request limit exceeded."),
   ] as const;
-  const authGuard = [
-    originGuard(config, "Request origin is not allowed.", true),
-    rateLimit(limiter, config, "auth", config.AUTH_RATE_LIMIT_PER_MINUTE, "Too many authorization requests."),
-  ] as const;
   const readGuard = [originGuard(config, "Request origin is not allowed.", false)] as const;
 
   api.get("/healthz", (c) => c.json({ status: "ok" }));
@@ -71,10 +61,8 @@ export function createApp(deps: Deps) {
   api.post("/robinhood-rpc", ...rpcGuard, smallBody, async (c) => c.json(await rpc.robinhood(await jsonBody(c))));
   api.post("/starknet-rpc", ...rpcGuard, smallBody, async (c) => c.json(await rpc.starknet(await jsonBody(c))));
 
-
   api.post("/kyber/quote", ...quoteGuard, smallBody, async (c) => c.json(await kyberQuote(deps, parseQuoteRequest(await jsonBody(c)))));
   api.post("/zero-x/quote", ...quoteGuard, smallBody, async (c) => c.json(await zeroXQuoteFor(deps, parseQuoteRequest(await jsonBody(c)))));
-  api.post("/solana/quote", ...quoteGuard, smallBody, async (c) => c.json(await solanaQuote(deps, parseSolanaQuoteRequest(await jsonBody(c)))));
 
   // Private route: server-side proxy to a third-party exchange. No request data is stored or logged.
   api.get("/swap-route/status", ...readGuard, (c) => c.json({ configured: swapRoute.configured }));
@@ -89,11 +77,6 @@ export function createApp(deps: Deps) {
     c.header("Cache-Control", "no-store");
     return c.json(await swapRoute.state(c.req.param("id")));
   });
-
-  api.get("/pools/:poolId/asset-registrations", ...quoteGuard, async (c) => c.json(await pools.read(c.req.param("poolId"))));
-  api.post("/pools/:poolId/asset-registrations", ...quoteGuard, smallBody, async (c) =>
-    c.json(await pools.register(c.req.param("poolId"), await jsonBody(c))),
-  );
 
   // Signed-order feed for relayers. Orders are public, short-lived and carry no custody.
   api.post("/orders", ...quoteGuard, smallBody, async (c) => {
@@ -137,47 +120,6 @@ export function createApp(deps: Deps) {
   api.post("/orders/:id/tx", ...quoteGuard, smallBody, async (c) => {
     const body = (await jsonBody(c)) as { txHash?: unknown };
     return c.json(orderBook.reportTx(c.req.param("id"), body?.txHash));
-  });
-
-  api.post("/privacy-accounts/challenges", ...authGuard, smallBody, async (c) =>
-    c.json(await privacy.createChallenge(await jsonBody(c)), 201),
-  );
-  api.post("/privacy-accounts/authorize", ...authGuard, smallBody, async (c) => {
-    const { token, account, maxAge } = await privacy.authorize(await jsonBody(c));
-    setCookie(c, SESSION_COOKIE, token, {
-      httpOnly: true,
-      secure: config.NODE_ENV === "production",
-      sameSite: "Lax",
-      path: "/",
-      maxAge,
-    });
-    c.header("Cache-Control", "no-store");
-    return c.json(account);
-  });
-  api.get("/privacy-accounts/me", ...readGuard, async (c) => {
-    c.header("Cache-Control", "no-store");
-    return c.json(await privacy.me(getCookie(c, SESSION_COOKIE)));
-  });
-  api.get("/privacy-accounts/settlements/:operationId", ...readGuard, async (c) => {
-    c.header("Cache-Control", "no-store");
-    return c.json(await privacy.settlement(getCookie(c, SESSION_COOKIE), c.req.param("operationId")));
-  });
-  api.post("/privacy-accounts/settlements/:operationId/strk20-credit", ...authGuard, smallBody, async (c) => {
-    const job = await privacy.submitCredit(getCookie(c, SESSION_COOKIE), c.req.param("operationId"), await jsonBody(c));
-    return c.json(
-      {
-        operationId: job.operationId,
-        status: job.status,
-        walletTransactionHash: job.walletTransactionHash,
-        confirmationTransactionHash: job.confirmationTransactionHash,
-      },
-      202,
-    );
-  });
-  api.post("/privacy-accounts/logout", originGuard(config, "Request origin is not allowed.", true), async (c) => {
-    await privacy.logout(getCookie(c, SESSION_COOKIE));
-    deleteCookie(c, SESSION_COOKIE, { path: "/" });
-    return c.body(null, 204);
   });
 
   const app = new Hono();

@@ -3,25 +3,28 @@
 Backend for Nullpools: the `/api/*` service that `nullpools-web` calls.
 Node 22, Hono, viem, starknet.js, Postgres. The contract is `openapi/openapi.yaml` in `api-client`.
 
+Nullpools is post-quantum first. The account is an off-chain ML-DSA (FIPS 204) key made from 24 recovery words and kept encrypted in the browser. **This service never sees it**: it holds no accounts, no sessions and no keys, and it moves no funds. It carries public data and proxies third-party calls.
+
 ## What it does
 
 | Route | Purpose |
 | --- | --- |
 | `GET /healthz` | Liveness (also served under `/api`). |
 | `POST /robinhood-rpc`, `/starknet-rpc` | Read-only RPC proxy with method allowlists, chain-id check (4663 / SN_MAIN), origin check and rate limits. |
-| `POST /kyber/quote`, `/zero-x/quote` | Swap quotes for Robinhood Chain. |
-| `POST /solana/quote` | Solana quote. Raydium only; Meteora and Orca answer 503 for now. |
-| `POST /orders`, `GET /orders`, `GET /orders/{id}`, `POST /orders/{id}/tx` | The relayer feed: accepts signed orders, lists open ones, records the transaction that executed one. Accepted orders are also mirrored to the Starknet ledger when a service wallet is configured. |
+| `POST /kyber/quote`, `/zero-x/quote` | Swap quotes from the KyberSwap and 0x (Matcha) aggregators. |
+| `POST /orders`, `GET /orders`, `GET /orders/{id}`, `POST /orders/{id}/tx` | The relayer feed: accepts signed orders, lists open ones, records the transaction that executed one. Accepted orders are also mirrored to the Starknet ledger when a service wallet is configured (`GET /orders-mirror`). |
 | `GET /markets`, `POST /markets/report` | Pools indexed from the vault across chains. Pool sizes are not returned. |
 | `POST /relayers/heartbeat`, `GET /relayers` | Signed heartbeats from relayer bots, and the list of ones online. |
-| `/swap-route/*` | Private route for deposits and withdrawals through a third-party exchange, using one-time wallets. |
-| `GET/POST /pools/{poolId}/asset-registrations` | Verified cross-chain asset registration (creator signature checked). |
-| `/privacy-accounts/*` | EIP-712 login, encrypted Starknet account per wallet, settlement reads, STRK20 credit queue. |
+| `/swap-route/*` | Private route: proxy to a third-party exchange for deposits and withdrawals that arrive from one-time wallets. The exchange key stays on the server. |
+
+## Two ways to fund an account
+
+- **Direct deposit.** The user's wallet calls the vault. The API is not involved, and the `Deposited` event links the wallet to the account on-chain.
+- **Private route.** Funds go through an exchange route and arrive from a one-time wallet, so nothing on-chain links the account to the wallet. This is what `/swap-route/*` serves.
 
 ## RPC policy
 
-Every chain uses a **public** RPC, except Solana which uses Helius (`HELIUS_API_KEY`).
-Defaults are `https://rpc.mainnet.chain.robinhood.com` and `https://starknet-rpc.publicnode.com`; public endpoints are rate limited, so swap `ROBINHOOD_RPC_URL` / `STARKNET_RPC_URL` for another public endpoint if you hit limits.
+Every chain uses a **public** RPC. Defaults are `https://rpc.mainnet.chain.robinhood.com` and `https://starknet-rpc.publicnode.com`; public endpoints are rate limited, so swap `ROBINHOOD_RPC_URL` / `STARKNET_RPC_URL` (or `RPC_URL_<chainId>` for another chain) for a different public endpoint if you hit limits.
 
 ## Run
 
@@ -37,7 +40,8 @@ See [DEPLOY.md](DEPLOY.md) for deployment.
 
 ## Security notes
 
-- Account private keys are AES-256-GCM encrypted with `KEY_ENCRYPTION_KEY` and never returned. Sessions are HttpOnly cookies; only a SHA-256 hash is stored.
-- Cookie endpoints require a trusted `Origin` (CSRF). Set `ALLOWED_ORIGINS` to the web app URL.
-- Credit processing (`CREDIT_PROCESSING_ENABLED`) is **off by default**. The Deposit-event check is heuristic (matches pool, token and amount) and the flow has not been exercised against mainnet; keep it off until you have verified it on a test deployment.
-- The STRK20 viewing key is not registered by this service (`viewingKeyStatus` stays `unregistered`).
+- The API has no custody and no user accounts. Orders are public, short-lived and signed with ML-DSA; the vault checks every signature again before it moves anything.
+- Quote, RPC and feed routes check the request origin and are rate limited. Set `ALLOWED_ORIGINS` to the web app URL.
+- Relayer heartbeats are signed with the relayer's key and prove only that the process holds it, not that the wallet has gas.
+- The private route sends request data to a third-party exchange. Nothing about a route is stored or logged here.
+- The Starknet ledger mirror wallet (`STARKNET_SERVICE_ACCOUNT_*`) should be a dedicated account holding only a little STRK.
