@@ -1,7 +1,7 @@
 # nullpools-api
 
 Backend for Nullpools: the `/api/*` service that `nullpools-web` calls.
-Node 22, Hono, viem, starknet.js, Postgres. The contract is `openapi/openapi.yaml` in `api-client`.
+Node 22, Hono, viem, starknet.js, Postgres. The contract is `openapi/openapi.yaml` in `api-client`. It describes every route in the table below, and `/openapi.yaml` on the website serves a copy.
 
 Nullpools is post-quantum first. The account is an off-chain ML-DSA (FIPS 204) key made from 24 recovery words and kept encrypted in the browser. **This service never sees it**: it holds no accounts, no sessions and no keys, and it moves no funds. It carries public data and proxies third-party calls.
 
