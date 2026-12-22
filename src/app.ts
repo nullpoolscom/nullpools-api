@@ -36,6 +36,7 @@ export function createApp(deps: Deps) {
     now: deps.now,
     perHour: config.LEDGER_MIRROR_PER_HOUR,
     perAccountPerHour: config.LEDGER_MIRROR_PER_ACCOUNT_PER_HOUR,
+    exemptAccounts: config.LEDGER_MIRROR_EXEMPT_ACCOUNTS.split(","),
     log: (m) => console.log(m),
   });
 

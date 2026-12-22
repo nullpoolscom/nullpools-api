@@ -44,4 +44,4 @@ See [DEPLOY.md](DEPLOY.md) for deployment.
 - Quote, RPC and feed routes check the request origin and are rate limited. Set `ALLOWED_ORIGINS` to the web app URL.
 - Relayer heartbeats are signed with the relayer's key and prove only that the process holds it, not that the wallet has gas.
 - The private route sends request data to a third-party exchange. Nothing about a route is stored or logged here.
-- The Starknet ledger mirror wallet (`STARKNET_SERVICE_ACCOUNT_*`) should be a dedicated account holding only a little STRK.
+- The Starknet ledger mirror wallet (`STARKNET_SERVICE_ACCOUNT_*`) should be a dedicated account holding only a little STRK. Mirroring is limited per hour (`LEDGER_MIRROR_PER_HOUR`, `LEDGER_MIRROR_PER_ACCOUNT_PER_HOUR`); `LEDGER_MIRROR_EXEMPT_ACCOUNTS` lists account ids that skip both limits, for example a team test account.

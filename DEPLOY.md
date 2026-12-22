@@ -33,7 +33,7 @@ app host.
      indexing at the deployment block.
    - Optional: `SIMPLESWAP_API_KEY` for the private route, `ZEROX_API_KEY` for 0x
      quotes, and `LEDGER_ADDRESS` with `STARKNET_SERVICE_ACCOUNT_*` to mirror orders
-     onto the Starknet ledger.
+     onto the Starknet ledger. `LEDGER_MIRROR_EXEMPT_ACCOUNTS` (comma-separated account ids) skips the hourly mirror limits for those accounts.
 3. Run `pnpm migrate`, then start the service.
 4. Point the web app at it: set `API_PROXY_TARGET` to this service's URL (see
    `nullpools-web/DEPLOY.md`). The web server proxies `/api/*` here, so the

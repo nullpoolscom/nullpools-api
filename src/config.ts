@@ -47,6 +47,8 @@ const schema = z.object({
   LEDGER_ADDRESS: felt.optional(),
   LEDGER_MIRROR_PER_HOUR: z.coerce.number().int().min(1).default(120),
   LEDGER_MIRROR_PER_ACCOUNT_PER_HOUR: z.coerce.number().int().min(1).default(6),
+  /** Comma-separated account ids that skip both mirror limits (for tests and the team's own accounts). */
+  LEDGER_MIRROR_EXEMPT_ACCOUNTS: z.string().default(""),
   STARKNET_SERVICE_ACCOUNT_ADDRESS: felt.optional(),
   STARKNET_SERVICE_ACCOUNT_PRIVATE_KEY: felt.optional(),
 
