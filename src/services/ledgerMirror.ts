@@ -15,8 +15,6 @@ export interface MirrorOptions {
   perHour: number;
   /** Most orders posted per hour for one account. */
   perAccountPerHour: number;
-  /** Account ids (any case) that skip both hourly limits. The queue size limit still applies. */
-  exemptAccounts?: readonly string[];
   maxQueue?: number;
   log?: (message: string) => void;
 }
@@ -33,12 +31,9 @@ export class LedgerMirror {
   private readonly seen = new Set<string>();
   private readonly postedAt: number[] = [];
   private readonly byAccount = new Map<string, number[]>();
-  private readonly exempt: ReadonlySet<string>;
   private running: Promise<void> | null = null;
 
-  constructor(private readonly opts: MirrorOptions) {
-    this.exempt = new Set((opts.exemptAccounts ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean));
-  }
+  constructor(private readonly opts: MirrorOptions) {}
 
   get enabled(): boolean {
     return this.opts.poster !== null;
@@ -49,12 +44,6 @@ export class LedgerMirror {
     if (!this.opts.poster) return false;
     if (this.seen.has(record.id)) return false;
     if (this.queue.length >= (this.opts.maxQueue ?? 200)) return false;
-    if (this.exempt.has(record.account.toLowerCase())) {
-      this.seen.add(record.id);
-      this.queue.push(record);
-      this.running ??= this.drain().finally(() => { this.running = null; });
-      return true;
-    }
     const now = this.opts.now();
     const recent = this.prune(this.postedAt, now);
     const mine = this.prune(this.byAccount.get(record.account) ?? [], now);

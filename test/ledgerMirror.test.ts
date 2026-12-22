@@ -91,15 +91,3 @@ test("an order too large for the ledger is skipped", async () => {
   await m.idle();
   assert.equal(p.calls.length, 0);
 });
-
-test("exempt accounts skip both hourly limits, other accounts keep them", async () => {
-  const OTHER = `0x${"cd".repeat(32)}` as const;
-  const p = poster();
-  const m = mirror(p, { perHour: 3, perAccountPerHour: 2, exemptAccounts: [ACCOUNT.toUpperCase().replace("0X", "0x")] });
-  for (let i = 1; i <= 10; i++) assert.equal(m.enqueue(record(i)), true); // exempt: no limit
-  assert.equal(m.enqueue(record(20, OTHER)), true);
-  assert.equal(m.enqueue(record(21, OTHER)), true);
-  assert.equal(m.enqueue(record(22, OTHER)), false); // per-account limit still applies to others
-  await m.idle();
-  assert.equal(p.calls.length, 12);
-});

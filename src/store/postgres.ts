@@ -1,6 +1,6 @@
 import pg from "pg";
 import { MIGRATIONS } from "./schema";
-import type { MarketRow, Store } from "./types";
+import type { MarketRow, OrderRow, Store } from "./types";
 
 type Row = Record<string, unknown>;
 
@@ -85,5 +85,27 @@ export class PostgresStore implements Store {
 
   async setIndexCursor(key: string, block: number) {
     await this.pool.query("INSERT INTO index_cursors (key, block) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET block = EXCLUDED.block", [key, block]);
+  }
+
+  async saveOrder(o: OrderRow) {
+    await this.pool.query(
+      `INSERT INTO orders (id, chain_id, vault, account, nonce, deadline, status, settled_at, created_at, record)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, settled_at = EXCLUDED.settled_at, record = EXCLUDED.record`,
+      [o.id, o.chainId, o.vault, o.account, o.nonce, o.deadline, o.status, o.settledAt, o.createdAt, JSON.stringify(o.record)],
+    );
+  }
+
+  async loadOrders(minDeadline: number): Promise<OrderRow[]> {
+    const result = await this.pool.query("SELECT * FROM orders WHERE deadline >= $1 ORDER BY created_at", [minDeadline]);
+    return (result.rows as Row[]).map((r) => ({
+      id: String(r.id), chainId: num(r.chain_id), vault: String(r.vault), account: String(r.account), nonce: String(r.nonce),
+      deadline: num(r.deadline), status: String(r.status), settledAt: r.settled_at === null ? null : num(r.settled_at),
+      createdAt: num(r.created_at), record: r.record,
+    }));
+  }
+
+  async deleteOrdersBefore(deadline: number) {
+    await this.pool.query("DELETE FROM orders WHERE deadline < $1", [deadline]);
   }
 }

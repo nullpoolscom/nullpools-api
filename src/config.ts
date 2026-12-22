@@ -45,10 +45,12 @@ const schema = z.object({
 
   /** Starknet ledger the API mirrors accepted orders onto (needs the service account below). */
   LEDGER_ADDRESS: felt.optional(),
+  /** First start only: how far back to read the ledger, in Starknet blocks. After that the stored block is used. */
+  LEDGER_LOOKBACK_BLOCKS: z.coerce.number().int().min(100).default(100000),
+  LEDGER_INDEX: flag.default("true"),
   LEDGER_MIRROR_PER_HOUR: z.coerce.number().int().min(1).default(120),
   LEDGER_MIRROR_PER_ACCOUNT_PER_HOUR: z.coerce.number().int().min(1).default(6),
   /** Comma-separated account ids that skip both mirror limits (for tests and the team's own accounts). */
-  LEDGER_MIRROR_EXEMPT_ACCOUNTS: z.string().default(""),
   STARKNET_SERVICE_ACCOUNT_ADDRESS: felt.optional(),
   STARKNET_SERVICE_ACCOUNT_PRIVATE_KEY: felt.optional(),
 

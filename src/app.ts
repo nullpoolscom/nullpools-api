@@ -22,7 +22,7 @@ export function createApp(deps: Deps) {
   const { config, limiter } = deps;
   const rpc = new RpcProxy(deps);
   const swapRoute = new SwapRoute(deps);
-  const orderBook = new OrderBook({
+  const orderBook = deps.orderBook ?? new OrderBook({
     config,
     now: deps.now,
     orderChains: config.ORDER_CHAIN_IDS.split(",").map((v) => Number(v.trim())).filter((v) => Number.isInteger(v) && v > 0),
@@ -36,7 +36,6 @@ export function createApp(deps: Deps) {
     now: deps.now,
     perHour: config.LEDGER_MIRROR_PER_HOUR,
     perAccountPerHour: config.LEDGER_MIRROR_PER_ACCOUNT_PER_HOUR,
-    exemptAccounts: config.LEDGER_MIRROR_EXEMPT_ACCOUNTS.split(","),
     log: (m) => console.log(m),
   });
 
@@ -106,7 +105,11 @@ export function createApp(deps: Deps) {
     const chainId = Number(c.req.query("chainId"));
     if (!Number.isInteger(chainId) || chainId <= 0) throw badRequest("chainId is required.");
     const limit = Math.min(200, Math.max(1, Number(c.req.query("limit") ?? 100) || 100));
-    return c.json({ orders: orderBook.list(chainId, c.req.query("vault"), limit) });
+    const status = c.req.query("status") ?? "open";
+    if (status !== "open" && status !== "executed" && status !== "cancelled" && status !== "all") throw badRequest("status must be open, executed, cancelled or all.");
+    const orders = orderBook.list(chainId, c.req.query("vault"), limit, status);
+    // History reads newest first; the open list keeps its best-fee-first order.
+    return c.json({ orders: status === "open" ? orders : orders.sort((a, b) => (b.settledAt ?? b.createdAt) - (a.settledAt ?? a.createdAt)) });
   });
   api.get("/orders/:id", ...readGuard, (c) => c.json(orderBook.get(c.req.param("id"))));
   // Which relayers are online right now. Heartbeats are signed with the relayer key.

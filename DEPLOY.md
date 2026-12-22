@@ -33,7 +33,7 @@ app host.
      indexing at the deployment block.
    - Optional: `SIMPLESWAP_API_KEY` for the private route, `ZEROX_API_KEY` for 0x
      quotes, and `LEDGER_ADDRESS` with `STARKNET_SERVICE_ACCOUNT_*` to mirror orders
-     onto the Starknet ledger. `LEDGER_MIRROR_EXEMPT_ACCOUNTS` (comma-separated account ids) skips the hourly mirror limits for those accounts.
+     onto the Starknet ledger.
 3. Run `pnpm migrate`, then start the service.
 4. Point the web app at it: set `API_PROXY_TARGET` to this service's URL (see
    `nullpools-web/DEPLOY.md`). The web server proxies `/api/*` here, so the
@@ -41,3 +41,7 @@ app host.
 
 The service keeps a rate limiter in process memory. Run a single instance, or put
 a shared limiter in front of it if you scale out.
+
+## Orders and the ledger
+
+Orders are kept in Postgres (migration 3), so restarts keep them. When `LEDGER_ADDRESS` is set, the API reads `OrderSubmitted` and `OrderCancelled` events from Starknet every 15 seconds through `STARKNET_RPC_URL` and stores the last block it read; on a fresh database the first read goes back `LEDGER_LOOKBACK_BLOCKS` blocks. Set `LEDGER_INDEX=false` to turn the reader off. An order is marked executed when the vault reports its nonce as used (one read-only call per open order every 20 seconds, on the chain's public RPC or `RPC_URL_<chainId>`); executed and cancelled orders stay listed for a week.

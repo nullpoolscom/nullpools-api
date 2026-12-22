@@ -2,6 +2,8 @@ import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { hexToBytes, isAddress, keccak256, type Address, type Hex } from "viem";
 import { z } from "zod";
 import type { Deps } from "../deps";
+import { verifyLedgerOrder, type LedgerCancel, type LedgerOrder } from "../lib/ledgerEvents";
+import type { OrderRow, Store } from "../store/types";
 import { badRequest, conflict, notFound } from "../errors";
 import { accountIdFor, looksDegenerate } from "../lib/mldsa/prepareKey";
 import {
@@ -90,12 +92,22 @@ export interface OrderRecord {
   createdAt: number;
   /** unverified hint reported by relayers; clients must confirm the receipt themselves */
   reportedTx: Hex | null;
+  /** open until the vault has used its nonce (executed), the owner cancels it, or the deadline passes */
+  status: OrderStatus;
+  /** when it was executed or cancelled, unix seconds */
+  settledAt: number | null;
+  /** where the book first saw it */
+  source: "api" | "ledger";
 }
+
+export type OrderStatus = "open" | "executed" | "cancelled";
 
 const MIN_LIFETIME_S = 30;
 const MAX_LIFETIME_S = 7 * 24 * 3600;
 const MAX_PER_ACCOUNT = 50;
 const MAX_TOTAL = 5000;
+/** Executed and cancelled orders stay listed this long, as history. */
+const HISTORY_S = 7 * 24 * 3600;
 
 const stringify = (o: Record<string, unknown>): Record<string, string> =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
@@ -103,15 +115,102 @@ const stringify = (o: Record<string, unknown>): Record<string, string> =>
 export class OrderBook {
   private readonly orders = new Map<Hex, OrderRecord>();
 
-  constructor(private readonly deps: Pick<Deps, "config" | "now"> & { orderChains?: readonly number[]; vault?: Address }) {}
+  constructor(private readonly deps: Pick<Deps, "config" | "now"> & { orderChains?: readonly number[]; vault?: Address; store?: Pick<Store, "saveOrder" | "loadOrders" | "deleteOrdersBefore">; log?: (m: string) => void }) {}
 
   private nowS(): number {
     return Math.floor(this.deps.now() / 1000);
   }
 
+  /** Loads the orders kept in the database, so a restart loses nothing. */
+  async restore(): Promise<number> {
+    if (!this.deps.store) return 0;
+    const rows = await this.deps.store.loadOrders(this.nowS() - HISTORY_S);
+    for (const r of rows) this.orders.set(r.id as Hex, r.record as OrderRecord);
+    return rows.length;
+  }
+
+  private persist(o: OrderRecord): void {
+    const store = this.deps.store;
+    if (!store) return;
+    const row: OrderRow = { id: o.id, chainId: o.chainId, vault: o.vault, account: o.account, nonce: o.order.nonce ?? "0", deadline: o.deadline, status: o.status, settledAt: o.settledAt, createdAt: o.createdAt, record: o };
+    void store.saveOrder(row).catch((e) => this.deps.log?.(`order save failed: ${e instanceof Error ? e.message : e}`));
+  }
+
+  /** Open orders past their deadline drop out; settled ones stay for a week as history. */
   private sweep(): void {
     const now = this.nowS();
-    for (const [id, o] of this.orders) if (o.deadline <= now) this.orders.delete(id);
+    for (const [id, o] of this.orders) {
+      if (o.status === "open" ? o.deadline <= now : (o.settledAt ?? o.deadline) + HISTORY_S <= now) this.orders.delete(id);
+    }
+  }
+
+  private openCount(): number {
+    let n = 0;
+    for (const o of this.orders.values()) if (o.status === "open") n += 1;
+    return n;
+  }
+
+  private hasNonce(chainId: number, account: string, nonce: string): boolean {
+    for (const o of this.orders.values()) if (o.chainId === chainId && o.account === account && o.order.nonce === nonce) return true;
+    return false;
+  }
+
+  /** Open orders, for the settler. */
+  open(): OrderRecord[] {
+    this.sweep();
+    return [...this.orders.values()].filter((o) => o.status === "open");
+  }
+
+  /** An order read back from the Starknet ledger. Signature and deadline are checked here; unknown chains and vaults are refused. */
+  ingest(o: LedgerOrder): boolean {
+    const chains = this.deps.orderChains ?? [];
+    if (chains.length && !chains.includes(o.chainId)) return false;
+    if (this.deps.vault && o.vault.toLowerCase() !== this.deps.vault.toLowerCase()) return false;
+    const now = this.nowS();
+    if (o.deadline <= now || !verifyLedgerOrder(o)) return false;
+    const nonce = o.order.nonce;
+    if (nonce === undefined || this.hasNonce(o.chainId, o.account, nonce)) return false;
+    this.sweep();
+    if (this.openCount() >= MAX_TOTAL) return false;
+    const fee = o.order.relayerFee ?? "0";
+    const record: OrderRecord = {
+      id: o.id, kind: o.kind, chainId: o.chainId, vault: o.vault, account: o.account, publicKey: o.publicKey, signature: o.signature,
+      order: o.order, route: o.route, relayerFee: fee, notional: "0", deadline: o.deadline, createdAt: now, reportedTx: null,
+      status: "open", settledAt: null, source: "ledger",
+    };
+    this.orders.set(record.id, record);
+    this.persist(record);
+    return true;
+  }
+
+  /** The owner's signed cancel, read from the ledger. */
+  cancel(c: LedgerCancel, check: (o: OrderRecord) => boolean): number {
+    let n = 0;
+    for (const o of this.orders.values()) {
+      if (o.status !== "open" || o.account !== c.account || o.chainId !== c.chainId || o.order.nonce !== c.nonce.toString() || !check(o)) continue;
+      this.settle(o, "cancelled", null);
+      n += 1;
+    }
+    return n;
+  }
+
+  /** The vault used this order's nonce: it ran. The hash is a relayer's hint when there is one. */
+  markExecuted(id: string, tx?: Hex | null): void {
+    const o = this.orders.get(id as Hex);
+    if (!o || o.status !== "open") return;
+    this.settle(o, "executed", tx ?? null);
+  }
+
+  private settle(o: OrderRecord, status: OrderStatus, tx: Hex | null): void {
+    o.status = status;
+    o.settledAt = this.nowS();
+    if (tx) o.reportedTx = tx;
+    this.persist(o);
+  }
+
+  /** Housekeeping for the database: history older than a week goes. */
+  async prune(): Promise<void> {
+    await this.deps.store?.deleteOrdersBefore(this.nowS() - HISTORY_S).catch(() => undefined);
   }
 
   submit(raw: unknown): OrderRecord {
@@ -172,10 +271,10 @@ export class OrderBook {
 
     this.sweep();
     const id = keccak256(digest);
-    if (this.orders.has(id)) throw conflict("This order was already submitted.");
-    if (this.orders.size >= MAX_TOTAL) throw conflict("The order book is full. Try again shortly.");
+    if (this.orders.has(id) || this.hasNonce(input.chainId, o.account, String(o.nonce))) throw conflict("This order was already submitted.");
+    if (this.openCount() >= MAX_TOTAL) throw conflict("The order book is full. Try again shortly.");
     let mine = 0;
-    for (const existing of this.orders.values()) if (existing.account === o.account) mine += 1;
+    for (const existing of this.orders.values()) if (existing.account === o.account && existing.status === "open") mine += 1;
     if (mine >= MAX_PER_ACCOUNT) throw conflict("This account has too many open orders.");
 
     const record: OrderRecord = {
@@ -193,16 +292,20 @@ export class OrderBook {
       deadline,
       createdAt: now,
       reportedTx: null,
+      status: "open",
+      settledAt: null,
+      source: "api",
     };
     this.orders.set(id, record);
+    this.persist(record);
     return record;
   }
 
-  list(chainId: number, vault?: string, limit = 100): OrderRecord[] {
+  list(chainId: number, vault?: string, limit = 100, status: OrderStatus | "all" = "open"): OrderRecord[] {
     this.sweep();
     const out: OrderRecord[] = [];
     for (const o of this.orders.values()) {
-      if (o.chainId !== chainId) continue;
+      if (o.chainId !== chainId || (status !== "all" && o.status !== status)) continue;
       if (vault && o.vault.toLowerCase() !== vault.toLowerCase()) continue;
       out.push(o);
       if (out.length >= limit) break;
@@ -222,6 +325,7 @@ export class OrderBook {
     const order = this.get(id);
     if (typeof txHash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(txHash)) throw badRequest("Invalid transaction hash.");
     order.reportedTx = txHash as Hex;
+    this.persist(order);
     return order;
   }
 }

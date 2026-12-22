@@ -12,7 +12,7 @@ Nullpools is post-quantum first. The account is an off-chain ML-DSA (FIPS 204) k
 | `GET /healthz` | Liveness (also served under `/api`). |
 | `POST /robinhood-rpc`, `/starknet-rpc` | Read-only RPC proxy with method allowlists, chain-id check (4663 / SN_MAIN), origin check and rate limits. |
 | `POST /kyber/quote`, `/zero-x/quote` | Swap quotes from the KyberSwap and 0x (Matcha) aggregators. |
-| `POST /orders`, `GET /orders`, `GET /orders/{id}`, `POST /orders/{id}/tx` | The relayer feed: accepts signed orders, lists open ones, records the transaction that executed one. Accepted orders are also mirrored to the Starknet ledger when a service wallet is configured (`GET /orders-mirror`). |
+| `POST /orders`, `GET /orders` (`status=open\|executed\|cancelled\|all`), `GET /orders/{id}`, `POST /orders/{id}/tx` | The relayer feed: accepts signed orders, lists open ones, records the transaction that executed one. Orders are stored in Postgres, so a restart loses none. The API also reads the Starknet ledger itself and adds what it finds, so browsers and relayers do not each call a Starknet node. A background check marks an order executed once its vault has used the nonce, and executed or cancelled orders stay listed for a week. Accepted orders are also mirrored to the Starknet ledger when a service wallet is configured (`GET /orders-mirror`). |
 | `GET /markets`, `POST /markets/report` | Pools indexed from the vault across chains. Pool sizes are not returned. |
 | `POST /relayers/heartbeat`, `GET /relayers` | Signed heartbeats from relayer bots, and the list of ones online. |
 | `/swap-route/*` | Private route: proxy to a third-party exchange for deposits and withdrawals that arrive from one-time wallets. The exchange key stays on the server. |
@@ -44,4 +44,4 @@ See [DEPLOY.md](DEPLOY.md) for deployment.
 - Quote, RPC and feed routes check the request origin and are rate limited. Set `ALLOWED_ORIGINS` to the web app URL.
 - Relayer heartbeats are signed with the relayer's key and prove only that the process holds it, not that the wallet has gas.
 - The private route sends request data to a third-party exchange. Nothing about a route is stored or logged here.
-- The Starknet ledger mirror wallet (`STARKNET_SERVICE_ACCOUNT_*`) should be a dedicated account holding only a little STRK. Mirroring is limited per hour (`LEDGER_MIRROR_PER_HOUR`, `LEDGER_MIRROR_PER_ACCOUNT_PER_HOUR`); `LEDGER_MIRROR_EXEMPT_ACCOUNTS` lists account ids that skip both limits, for example a team test account.
+- The Starknet ledger mirror wallet (`STARKNET_SERVICE_ACCOUNT_*`) should be a dedicated account holding only a little STRK. Mirroring is limited per hour (`LEDGER_MIRROR_PER_HOUR`, `LEDGER_MIRROR_PER_ACCOUNT_PER_HOUR`).

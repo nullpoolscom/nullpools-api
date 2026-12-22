@@ -89,4 +89,23 @@ export const MIGRATIONS: { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    version: 3,
+    sql: `
+      CREATE TABLE orders (
+        id         text PRIMARY KEY,
+        chain_id   integer NOT NULL,
+        vault      text NOT NULL,
+        account    text NOT NULL,
+        nonce      text NOT NULL,
+        deadline   bigint NOT NULL,
+        status     text NOT NULL,
+        settled_at bigint,
+        created_at bigint NOT NULL,
+        record     jsonb NOT NULL
+      );
+      CREATE INDEX orders_chain_idx ON orders (chain_id, status);
+      CREATE INDEX orders_deadline_idx ON orders (deadline);
+    `,
+  },
 ];
