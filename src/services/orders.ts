@@ -301,11 +301,11 @@ export class OrderBook {
     return record;
   }
 
-  list(chainId: number, vault?: string, limit = 100, status: OrderStatus | "all" = "open"): OrderRecord[] {
+  list(chainId: number | undefined, vault?: string, limit = 100, status: OrderStatus | "all" = "open"): OrderRecord[] {
     this.sweep();
     const out: OrderRecord[] = [];
     for (const o of this.orders.values()) {
-      if (o.chainId !== chainId || (status !== "all" && o.status !== status)) continue;
+      if ((chainId !== undefined && o.chainId !== chainId) || (status !== "all" && o.status !== status)) continue;
       if (vault && o.vault.toLowerCase() !== vault.toLowerCase()) continue;
       out.push(o);
       if (out.length >= limit) break;

@@ -155,3 +155,13 @@ test("junk on the ledger is ignored: wrong chain, wrong vault, bad signature", a
   assert.equal(await indexer.tick(), 0);
   assert.equal(book.list(CHAIN, undefined, 100, "all").length, 0);
 });
+
+test("listing without a chain returns the orders of every chain", () => {
+  const book = new OrderBook({ config: {} as never, now: () => clock.ms, orderChains: [CHAIN, 1], vault: VAULT });
+  book.submit(body(40n));
+  const other = signed(41n);
+  const sig = acct.sign(withdrawDigest(1n, VAULT, other.order));
+  book.submit({ kind: "withdraw", chainId: 1, vault: VAULT, publicKey: other.publicKey, signature: sig, order: other.strings });
+  assert.equal(book.list(undefined).length, 2);
+  assert.equal(book.list(1).length, 1);
+});

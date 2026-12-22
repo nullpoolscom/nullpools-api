@@ -102,8 +102,10 @@ export function createApp(deps: Deps) {
   });
   api.get("/orders-mirror", ...readGuard, (c) => c.json({ enabled: mirror.enabled }));
   api.get("/orders", ...readGuard, (c) => {
-    const chainId = Number(c.req.query("chainId"));
-    if (!Number.isInteger(chainId) || chainId <= 0) throw badRequest("chainId is required.");
+    // Without chainId the list covers every chain, newest status first: that is the Feed's "All chains" view.
+    const rawChain = c.req.query("chainId");
+    const chainId = rawChain === undefined ? undefined : Number(rawChain);
+    if (chainId !== undefined && (!Number.isInteger(chainId) || chainId <= 0)) throw badRequest("chainId must be a positive integer.");
     const limit = Math.min(200, Math.max(1, Number(c.req.query("limit") ?? 100) || 100));
     const status = c.req.query("status") ?? "open";
     if (status !== "open" && status !== "executed" && status !== "cancelled" && status !== "all") throw badRequest("status must be open, executed, cancelled or all.");
