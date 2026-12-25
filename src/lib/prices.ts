@@ -27,7 +27,6 @@ const WRAPPED_NATIVE: Record<number, string> = {
   81457: '0x4300000000000000000000000000000000000004',
   // Confirmed against chain docs, Chainlink CCIP's directory, a block explorer, or two or more market data sites.
   4663: '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73', // WETH, Robinhood Chain docs
-  4326: OP_WETH, // WETH, MegaETH docs
   143: '0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A', // WMON
   146: '0x039e2fB66102314Ce7b64Ce5Ce3E5183bc94aD38', // wS, verified on sonicscan
   999: '0x5555555555555555555555555555555555555555', // WHYPE

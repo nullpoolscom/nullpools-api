@@ -28,7 +28,7 @@ export type QuoteRequest = z.infer<typeof quoteRequest>;
 /** KyberSwap chain slugs, from its Aggregator API docs, for the chains Nullpools lists. */
 const KYBER_SLUGS: Record<number, string> = {
   1: "ethereum", 56: "bsc", 42161: "arbitrum", 137: "polygon", 10: "optimism", 43114: "avalanche", 8453: "base", 59144: "linea",
-  5000: "mantle", 146: "sonic", 80094: "berachain", 130: "unichain", 999: "hyperevm", 9745: "plasma", 143: "monad", 4326: "megaeth",
+  5000: "mantle", 146: "sonic", 80094: "berachain", 130: "unichain", 999: "hyperevm", 9745: "plasma", 143: "monad",
   [ROBINHOOD_CHAIN_ID]: "robinhood",
 };
 /** Chains the 0x Swap API supports, from its supported-chains page, among the chains Nullpools lists. */
