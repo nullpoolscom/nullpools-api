@@ -16,6 +16,8 @@ export interface MirrorOptions {
   /** Most orders posted per hour for one account. */
   perAccountPerHour: number;
   maxQueue?: number;
+  /** Called once for each order that reached the ledger. */
+  onPosted?: () => void;
   log?: (message: string) => void;
 }
 
@@ -84,6 +86,7 @@ export class LedgerMirror {
           hash = await this.opts.poster!.post(calldata); // one retry
         }
         this.opts.log?.(`ledger mirror: ${record.kind} ${record.id.slice(0, 10)} posted in ${hash}`);
+        this.opts.onPosted?.();
       } catch (e) {
         this.opts.log?.(`ledger mirror: skipped ${record.id.slice(0, 10)}: ${e instanceof Error ? e.message : "error"}`);
       }

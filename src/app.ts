@@ -36,6 +36,7 @@ export function createApp(deps: Deps) {
     now: deps.now,
     perHour: config.LEDGER_MIRROR_PER_HOUR,
     perAccountPerHour: config.LEDGER_MIRROR_PER_ACCOUNT_PER_HOUR,
+    onPosted: () => void deps.store.addKv("count:posted", 1).catch(() => undefined),
     log: (m) => console.log(m),
   });
 
@@ -99,6 +100,12 @@ export function createApp(deps: Deps) {
     if (!deps.markets) return c.json({ saved: 0 });
     if (typeof body.chainId !== "number" || typeof body.txHash !== "string") throw badRequest("chainId and txHash are required.");
     return c.json({ saved: await deps.markets.report(body.chainId, body.txHash) });
+  });
+  // Landing-page numbers. Read from the last snapshot in the database: no chain or price request happens here.
+  api.get("/stats", ...readGuard, async (c) => {
+    c.header("Cache-Control", "public, max-age=60");
+    const { tvlUsd, pools, feed, relayed, posted } = deps.stats ? await deps.stats.snapshot() : { tvlUsd: 0, pools: 0, feed: 0, relayed: 0, posted: 0 };
+    return c.json({ tvlUsd, pools, feed, relayed, posted });
   });
   api.get("/orders-mirror", ...readGuard, (c) => c.json({ enabled: mirror.enabled }));
   api.get("/orders", ...readGuard, (c) => {

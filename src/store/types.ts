@@ -52,4 +52,10 @@ export interface Store {
   loadOrders(minDeadline: number): Promise<OrderRow[]>;
   /** Drops orders whose deadline is before `deadline`. */
   deleteOrdersBefore(deadline: number): Promise<void>;
+
+  /** Small named values: the running counters and the last stats snapshot. */
+  getKv(key: string): Promise<string | null>;
+  setKv(key: string, value: string): Promise<void>;
+  /** Adds to a whole-number value kept under `key` (it starts at zero) and returns the new total. */
+  addKv(key: string, n: number): Promise<number>;
 }

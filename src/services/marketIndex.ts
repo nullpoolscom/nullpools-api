@@ -183,6 +183,29 @@ export class MarketIndex {
     }
   }
 
+  /**
+   * Re-reads the reserves of every stored market, one read per pool, so the totals shown on the landing page follow liquidity that
+   * was added or traded after the market was created. A chain or pool that fails keeps its old numbers until the next pass.
+   */
+  async refreshReserves(): Promise<void> {
+    for (const c of this.o.chains) {
+      try {
+        const markets = await this.o.store.listMarkets(c.chainId);
+        if (markets.length === 0) continue;
+        const r = this.reader(c);
+        const now = Math.floor(this.o.now() / 1000);
+        for (const m of markets) {
+          try {
+            const s = await r.pool(this.o.vault, m.poolId as Hex);
+            const next = s ?? { reserve0: 0n, reserve1: 0n, totalShares: 0n };
+            if (next.reserve0.toString() === m.reserve0 && next.reserve1.toString() === m.reserve1 && next.totalShares.toString() === m.totalShares) continue;
+            await this.o.store.upsertMarket({ ...m, reserve0: next.reserve0.toString(), reserve1: next.reserve1.toString(), totalShares: next.totalShares.toString(), updatedAt: now });
+          } catch (e) { this.o.log?.(`reserves ${c.name}: ${(e as Error).message.split("\n")[0]}`); }
+        }
+      } catch (e) { this.o.log?.(`reserves ${c.name}: ${(e as Error).message.split("\n")[0]}`); }
+    }
+  }
+
   /** The app tells us a market creation transaction. Only what the chain's receipt shows is stored. */
   async report(chainId: number, txHash: string): Promise<number> {
     const c = this.chain(chainId);

@@ -41,7 +41,7 @@ const schema = z.object({
   VAULT_ADDRESS: address.optional(),
   /** Keep every market of the vault in the database (needs VAULT_ADDRESS). Set to false to turn the indexer off. */
   MARKET_INDEX: flag.default("true"),
-  ORDER_CHAIN_IDS: z.string().default("4663,1,999,99901,56,8453,137"),
+  ORDER_CHAIN_IDS: z.string().default("4663,1,999,99901,56,8453,137,57073"),
 
   /** Starknet ledger the API mirrors accepted orders onto (needs the service account below). */
   LEDGER_ADDRESS: felt.optional(),

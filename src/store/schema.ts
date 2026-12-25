@@ -108,4 +108,14 @@ export const MIGRATIONS: { version: number; sql: string }[] = [
       CREATE INDEX orders_deadline_idx ON orders (deadline);
     `,
   },
+  {
+    version: 4,
+    sql: `
+      CREATE TABLE kv (
+        key        text PRIMARY KEY,
+        value      text NOT NULL,
+        updated_at bigint NOT NULL
+      );
+    `,
+  },
 ];

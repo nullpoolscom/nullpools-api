@@ -5,6 +5,7 @@ export class MemoryStore implements Store {
   private markets = new Map<string, MarketRow>();
   private cursors = new Map<string, number>();
   private orders = new Map<string, OrderRow>();
+  private kv = new Map<string, string>();
 
   async init() {}
   async close() {}
@@ -35,5 +36,19 @@ export class MemoryStore implements Store {
 
   async deleteOrdersBefore(deadline: number) {
     for (const [id, o] of this.orders) if (o.deadline < deadline) this.orders.delete(id);
+  }
+
+  async getKv(key: string) {
+    return this.kv.get(key) ?? null;
+  }
+
+  async setKv(key: string, value: string) {
+    this.kv.set(key, value);
+  }
+
+  async addKv(key: string, n: number) {
+    const next = (Number(this.kv.get(key) ?? 0) || 0) + n;
+    this.kv.set(key, String(next));
+    return next;
   }
 }

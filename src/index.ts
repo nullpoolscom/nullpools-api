@@ -7,6 +7,7 @@ import { LedgerIndexer, starknetRpcOver } from "./services/ledgerIndexer";
 import { indexedChains, MarketIndex } from "./services/marketIndex";
 import { nonceReaderFor, OrderSettler } from "./services/orderSettler";
 import { OrderBook } from "./services/orders";
+import { StatsService } from "./services/stats";
 import { MemoryStore } from "./store/memory";
 import { PostgresStore } from "./store/postgres";
 import type { Store } from "./store/types";
@@ -48,6 +49,13 @@ const orderChains = config.ORDER_CHAIN_IDS.split(",").map((v) => Number(v.trim()
 const orderBook = new OrderBook({ config, now: Date.now, orderChains, vault: config.VAULT_ADDRESS as `0x${string}` | undefined, store, log: (m) => console.log(m) });
 console.log(`order book: ${await orderBook.restore()} order(s) restored from the database`);
 deps.orderBook = orderBook;
+const stats = new StatsService({
+  store, fetch, now: Date.now, tally: () => orderBook.tally(),
+  refreshReserves: deps.markets ? () => deps.markets!.refreshReserves() : undefined,
+  log: (m) => console.log(m),
+});
+await stats.init();
+deps.stats = stats;
 const pruneTimer = setInterval(() => void orderBook.prune(), 6 * 3600_000);
 let indexer: LedgerIndexer | undefined;
 if (config.LEDGER_ADDRESS && config.LEDGER_INDEX) {
@@ -60,6 +68,7 @@ if (config.LEDGER_ADDRESS && config.LEDGER_INDEX) {
 const rpcByChain = Object.fromEntries(indexedChains(orderChains, process.env, config.ROBINHOOD_RPC_URL).map((c) => [c.chainId, c.rpcUrl]));
 const settler = new OrderSettler({ book: orderBook, read: nonceReaderFor(rpcByChain), now: Date.now, log: (m) => console.log(m) });
 settler.start();
+stats.start();
 
 const server = serve({ fetch: createApp(deps).fetch, port: config.PORT, hostname: "0.0.0.0" }, (info) => {
   console.log(`nullpools-api listening on :${info.port}`);
@@ -69,6 +78,7 @@ async function shutdown() {
   deps.markets?.stop();
   indexer?.stop();
   settler.stop();
+  stats.stop();
   clearInterval(pruneTimer);
   server.close();
   await store.close().catch(() => undefined);

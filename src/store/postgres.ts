@@ -108,4 +108,27 @@ export class PostgresStore implements Store {
   async deleteOrdersBefore(deadline: number) {
     await this.pool.query("DELETE FROM orders WHERE deadline < $1", [deadline]);
   }
+
+  async getKv(key: string) {
+    const result = await this.pool.query("SELECT value FROM kv WHERE key = $1", [key]);
+    const row = result.rows[0] as Row | undefined;
+    return row ? String(row.value) : null;
+  }
+
+  async setKv(key: string, value: string) {
+    await this.pool.query(
+      "INSERT INTO kv (key, value, updated_at) VALUES ($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at",
+      [key, value, Math.floor(Date.now() / 1000)],
+    );
+  }
+
+  async addKv(key: string, n: number) {
+    const result = await this.pool.query(
+      `INSERT INTO kv (key, value, updated_at) VALUES ($1,$2,$3)
+       ON CONFLICT (key) DO UPDATE SET value = ((kv.value)::bigint + $4)::text, updated_at = EXCLUDED.updated_at
+       RETURNING value`,
+      [key, String(n), Math.floor(Date.now() / 1000), n],
+    );
+    return Number((result.rows[0] as Row).value);
+  }
 }

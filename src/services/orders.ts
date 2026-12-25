@@ -115,7 +115,7 @@ const stringify = (o: Record<string, unknown>): Record<string, string> =>
 export class OrderBook {
   private readonly orders = new Map<Hex, OrderRecord>();
 
-  constructor(private readonly deps: Pick<Deps, "config" | "now"> & { orderChains?: readonly number[]; vault?: Address; store?: Pick<Store, "saveOrder" | "loadOrders" | "deleteOrdersBefore">; log?: (m: string) => void }) {}
+  constructor(private readonly deps: Pick<Deps, "config" | "now"> & { orderChains?: readonly number[]; vault?: Address; store?: Pick<Store, "saveOrder" | "loadOrders" | "deleteOrdersBefore"> & Partial<Pick<Store, "addKv">>; log?: (m: string) => void }) {}
 
   private nowS(): number {
     return Math.floor(this.deps.now() / 1000);
@@ -134,6 +134,18 @@ export class OrderBook {
     if (!store) return;
     const row: OrderRow = { id: o.id, chainId: o.chainId, vault: o.vault, account: o.account, nonce: o.order.nonce ?? "0", deadline: o.deadline, status: o.status, settledAt: o.settledAt, createdAt: o.createdAt, record: o };
     void store.saveOrder(row).catch((e) => this.deps.log?.(`order save failed: ${e instanceof Error ? e.message : e}`));
+  }
+
+  /** Running totals kept in the database, so the landing page can show them after old history is pruned. */
+  private count(key: "feed" | "relayed" | "posted"): void {
+    void this.deps.store?.addKv?.(`count:${key}`, 1).catch((e) => this.deps.log?.(`counter ${key} failed: ${e instanceof Error ? e.message : e}`));
+  }
+
+  /** What the book holds right now, to start the running totals on the first run. */
+  tally(): { total: number; executed: number; fromLedger: number } {
+    let executed = 0, fromLedger = 0;
+    for (const o of this.orders.values()) { if (o.status === "executed") executed += 1; if (o.source === "ledger") fromLedger += 1; }
+    return { total: this.orders.size, executed, fromLedger };
   }
 
   /** Open orders past their deadline drop out; settled ones stay for a week as history. */
@@ -180,6 +192,8 @@ export class OrderBook {
     };
     this.orders.set(record.id, record);
     this.persist(record);
+    this.count("feed");
+    this.count("posted"); // it is on the ledger already: someone else posted it there
     return true;
   }
 
@@ -206,6 +220,7 @@ export class OrderBook {
     o.settledAt = this.nowS();
     if (tx) o.reportedTx = tx;
     this.persist(o);
+    if (status === "executed") this.count("relayed");
   }
 
   /** Housekeeping for the database: history older than a week goes. */
@@ -298,6 +313,7 @@ export class OrderBook {
     };
     this.orders.set(id, record);
     this.persist(record);
+    this.count("feed");
     return record;
   }
 
